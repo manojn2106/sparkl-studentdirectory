@@ -1,0 +1,251 @@
+(function () {
+  let allStudents = [];
+  let searchQuery = "";
+  let selectedCentre = "";
+
+  const searchInput = document.getElementById("search-input");
+  const centreSelect = document.getElementById("centre-select");
+  const clearFiltersBtn = document.getElementById("clear-filters-btn");
+  const emptyResetBtn = document.getElementById("empty-reset-btn");
+  const resultsCount = document.getElementById("results-count");
+  const directoryView = document.getElementById("directory-view");
+  const directoryGrid = document.getElementById("directory-grid");
+  const emptyState = document.getElementById("empty-state");
+  const profileView = document.getElementById("profile-view");
+  const backToDirectoryBtn = document.getElementById("back-to-directory-btn");
+  const profileContent = document.getElementById("profile-content");
+
+  function formatValue(val, suffix = "") {
+    if (val === null || val === undefined || val === "") {
+      return '<span class="missing-val">Not recorded</span>';
+    }
+    return escapeHtml(String(val) + suffix);
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function populateCentres(students) {
+    const centres = Array.from(new Set(students.map((s) => s.centre).filter(Boolean))).sort();
+    centreSelect.innerHTML = '<option value="">All Centres</option>';
+    centres.forEach((centre) => {
+      const opt = document.createElement("option");
+      opt.value = centre;
+      opt.textContent = centre;
+      centreSelect.appendChild(opt);
+    });
+  }
+
+  function getFilteredStudents() {
+    const q = searchQuery.trim().toLowerCase();
+    return allStudents.filter((student) => {
+      const matchesCentre = !selectedCentre || student.centre === selectedCentre;
+      const matchesQuery =
+        !q ||
+        student.full_name.toLowerCase().includes(q) ||
+        student.uid.toLowerCase().includes(q);
+      return matchesCentre && matchesQuery;
+    });
+  }
+
+  function renderDirectory() {
+    const filtered = getFilteredStudents();
+    resultsCount.textContent = `Showing ${filtered.length} of ${allStudents.length} simulated student records`;
+    directoryGrid.innerHTML = "";
+
+    if (filtered.length === 0) {
+      directoryGrid.classList.add("hidden");
+      emptyState.classList.remove("hidden");
+      return;
+    }
+
+    emptyState.classList.add("hidden");
+    directoryGrid.classList.remove("hidden");
+
+    filtered.forEach((student) => {
+      const card = document.createElement("article");
+      card.className = "student-card";
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `Open profile for ${student.full_name}`);
+
+      const yearsCount = Array.isArray(student.academic_records) ? student.academic_records.length : 0;
+      card.innerHTML = `
+        <div class="card-top">
+          <span class="uid-badge">${escapeHtml(student.uid)}</span>
+          <span class="sim-tag">SIMULATED</span>
+        </div>
+        <div class="student-name">${escapeHtml(student.full_name)}</div>
+        <div class="student-meta"><strong>Centre:</strong> ${formatValue(student.centre)}</div>
+        <div class="student-meta"><strong>School Grade:</strong> ${formatValue(student.enrolled_school_grade)} &bull; <strong>Age:</strong> ${formatValue(student.age)}</div>
+        <div class="card-footer">
+          <span>${yearsCount} academic ${yearsCount === 1 ? "year" : "years"}</span>
+          <span>View Profile &rarr;</span>
+        </div>
+      `;
+
+      card.addEventListener("click", () => openProfile(student.uid));
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openProfile(student.uid);
+        }
+      });
+
+      directoryGrid.appendChild(card);
+    });
+  }
+
+  function openProfile(uid) {
+    const student = allStudents.find((s) => s.uid === uid);
+    if (!student) return;
+
+    const personalFields = [
+      ["UID", student.uid],
+      ["Full Name", student.full_name],
+      ["Age", student.age],
+      ["Enrolled School Grade", student.enrolled_school_grade],
+      ["Centre", student.centre],
+      ["Guardian / Shelter Contact", student.guardian_or_shelter_contact],
+      ["Joined Academic Year", student.joined_year],
+    ];
+
+    const personalHtml = personalFields
+      .map(
+        ([label, val]) => `
+        <div class="info-box">
+          <div class="info-label">${escapeHtml(label)}</div>
+          <div class="info-value">${formatValue(val)}</div>
+        </div>
+      `
+      )
+      .join("");
+
+    const records = Array.isArray(student.academic_records) ? student.academic_records : [];
+    const yearsHtml =
+      records.length === 0
+        ? '<div class="empty-state"><p>No academic-year records recorded for this student.</p></div>'
+        : records
+            .map(
+              (rec) => `
+          <div class="year-card">
+            <div class="year-card-header">
+              <span>Academic Year: ${escapeHtml(rec.academic_year || "Not recorded")}</span>
+              <span>Attendance: ${rec.attendance_pct !== null && rec.attendance_pct !== undefined ? escapeHtml(rec.attendance_pct + "%") : "Not recorded"}</span>
+            </div>
+            <div class="year-card-body">
+              <table class="subjects-table">
+                <thead>
+                  <tr>
+                    <th>Subject</th>
+                    <th>Starting Level</th>
+                    <th>Ending Level</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Kannada</strong></td>
+                    <td>${formatValue(rec.kannada_start_level)}</td>
+                    <td>${formatValue(rec.kannada_end_level)}</td>
+                  </tr>
+                  <tr>
+                    <td><strong>English</strong></td>
+                    <td>${formatValue(rec.english_start_level)}</td>
+                    <td>${formatValue(rec.english_end_level)}</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Mathematics</strong></td>
+                    <td>${formatValue(rec.maths_start_level)}</td>
+                    <td>${formatValue(rec.maths_end_level)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="remarks-box">
+                <strong>Educator Remarks:</strong> ${formatValue(rec.remarks)}
+              </div>
+            </div>
+          </div>
+        `
+            )
+            .join("");
+
+    profileContent.innerHTML = `
+      <div class="profile-header">
+        <div>
+          <span class="uid-badge">${escapeHtml(student.uid)}</span>
+          <h2>${escapeHtml(student.full_name)}</h2>
+        </div>
+        <span class="sim-tag">SIMULATED RECORD</span>
+      </div>
+      <div class="personal-grid">${personalHtml}</div>
+      <div class="years-heading">Academic-Year Learning Records</div>
+      ${yearsHtml}
+    `;
+
+    directoryView.classList.add("hidden");
+    profileView.classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function showDirectory() {
+    profileView.classList.add("hidden");
+    directoryView.classList.remove("hidden");
+  }
+
+  function resetFilters() {
+    searchQuery = "";
+    selectedCentre = "";
+    searchInput.value = "";
+    centreSelect.value = "";
+    renderDirectory();
+  }
+
+  searchInput.addEventListener("input", (e) => {
+    searchQuery = e.target.value;
+    showDirectory();
+    renderDirectory();
+  });
+
+  centreSelect.addEventListener("change", (e) => {
+    selectedCentre = e.target.value;
+    showDirectory();
+    renderDirectory();
+  });
+
+  clearFiltersBtn.addEventListener("click", resetFilters);
+  emptyResetBtn.addEventListener("click", resetFilters);
+  backToDirectoryBtn.addEventListener("click", showDirectory);
+
+  async function init() {
+    try {
+      const resp = await fetch("students.json");
+      if (!resp.ok) throw new Error("Fetch failed");
+      const data = await resp.json();
+      allStudents = data.students || [];
+    } catch (_) {
+      allStudents = (window.SPARKL_SAMPLE_DATA && window.SPARKL_SAMPLE_DATA.students) || [];
+    }
+    populateCentres(allStudents);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("q")) {
+      searchQuery = params.get("q");
+      searchInput.value = searchQuery;
+    }
+    if (params.get("centre")) {
+      selectedCentre = params.get("centre");
+      centreSelect.value = selectedCentre;
+    }
+    renderDirectory();
+    if (params.get("uid")) {
+      openProfile(params.get("uid"));
+    }
+  }
+
+  init();
+})();
